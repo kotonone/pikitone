@@ -85,12 +85,18 @@ export class Audio extends EventTarget implements AudioOptions {
         source.buffer = this.buffer;
         source.connect(this.userGain);
 
+        // NOTE: 再生終了時に自己解放する。自然終了・stop() の両方で発火する
+        source.addEventListener("ended", () => {
+            source.disconnect();
+        }, { once: true });
+
         // NOTE: AudioBufferSourceNode は start が1回限りのため、2回目以降の再生ではノードを作り直す。前回のノードに設定したループと離調を引き継ぐ
         if (previous) {
             source.loop = previous.loop;
             source.loopStart = previous.loopStart;
             source.loopEnd = previous.loopEnd;
             source.detune.value = previous.detune.value;
+            previous.disconnect();
         }
         return source;
     }
@@ -212,11 +218,27 @@ export class Audio extends EventTarget implements AudioOptions {
     public pause(animationDuration?: number, exponential?: boolean): void | Promise<void> {
         if (!this.#isPlaying) return;
 
+        const duration = animationDuration ?? 0;
+
+        // NOTE: 0 秒時はフェードアウトなしで同期的に停止・切断する。seek() など即時再開経路で必要
+        if (duration === 0) {
+            this.#pausedAt = getContext().currentTime - (this.#startAtAsContextTime ?? 0);
+
+            cancelAndHold(this.masterGain.gain, getContext().currentTime);
+            this.masterGain.gain.value = 0;
+
+            this.source.stop();
+            this.source.disconnect();
+            this.source.onended = null;
+            this.#isPlaying = false;
+            return;
+        }
+
         // NOTE: 一時停止位置を記録
         this.#pausedAt = getContext().currentTime - (this.#startAtAsContextTime ?? 0);
 
         // NOTE: フェードアウト
-        const promiseOrVoid = this.#changeVolume(1, 0, animationDuration ?? 0, exponential ?? false);
+        const promiseOrVoid = this.#changeVolume(1, 0, duration, exponential ?? false);
 
         if (promiseOrVoid instanceof Promise) {
             promiseOrVoid.finally(() => {

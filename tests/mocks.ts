@@ -84,7 +84,7 @@ export class MockGainNode {
 }
 
 /** AudioBufferSourceNode のモック */
-export class MockBufferSource {
+export class MockBufferSource extends EventTarget {
     /** バッファ */
     public buffer: unknown = null;
     /** ループ再生かどうか */
@@ -122,6 +122,15 @@ export class MockBufferSource {
     }
 
     /**
+     * 終了を通知します。
+     * onended と ended リスナーの両方を呼びます。
+     */
+    #notifyEnded(): void {
+        this.onended?.();
+        this.dispatchEvent(new Event("ended"));
+    }
+
+    /**
      * 再生を開始します。ループしない再生は次のタスクで終了を通知します。
      * @param time 開始時刻
      * @param offset 開始位置
@@ -132,7 +141,7 @@ export class MockBufferSource {
         this.#playing = true;
         if (this.loop) return;
         queueMicrotask(() => {
-            if (this.#playing && this.onended) this.onended();
+            if (this.#playing) this.#notifyEnded();
         });
     }
 
@@ -140,9 +149,7 @@ export class MockBufferSource {
     public stop(): void {
         this.stopCount++;
         this.#playing = false;
-        queueMicrotask(() => {
-            if (this.onended) this.onended();
-        });
+        queueMicrotask(() => this.#notifyEnded());
     }
 }
 

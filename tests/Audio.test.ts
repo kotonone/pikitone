@@ -95,6 +95,28 @@ describe("Audio", () => {
         expect(context().bufferSources.at(-1)?.startArgs?.offset).toBe(2);
     });
 
+    it("再生中の seek は指定位置から再開する", () => {
+        const audio = new Audio(createBuffer(10));
+        audio.play();
+
+        audio.seek(5);
+
+        expect(audio.isPlaying).toBe(true);
+        expect(context().bufferSources.at(-1)?.startArgs?.offset).toBe(5);
+    });
+
+    it("自然終了したソースを切断する", async () => {
+        const audio = new Audio(createBuffer());
+        const ended = new Promise<void>((resolve) => {
+            audio.addEventListener("ended", () => resolve(), { once: true });
+        });
+        audio.play();
+
+        await ended;
+
+        expect(context().bufferSources[0]?.connections).toHaveLength(0);
+    });
+
     it("clone はバッファとオプションを引き継ぐ", () => {
         const audio = new Audio(createBuffer(3), { loop: true, loopStart: 1, loopEnd: 2, startAt: 1 });
 
